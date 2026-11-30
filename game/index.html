@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flipfall Isles — a gravity-flipping voxel sortie</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141c2c'/%3E%3Cpath d='M16 5 L26 16 L16 27 L6 16 Z' fill='%23ffb054'/%3E%3Cpath d='M16 11 L21 16 L16 21 L11 16 Z' fill='%2366d9f2'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --ink: #f4f1e8;
+    --dim: #b9b4ad;
+    --panel: rgba(14, 17, 28, 0.66);
+    --edge: rgba(255, 255, 255, 0.14);
+    --amber: #ffb054;
+    --tide: #66d9f2;
+    --dusk: #b47bff;
+    --good: #7ef0b2;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f18; }
+  body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: var(--ink); user-select: none; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 52%, rgba(4,7,14,0.5) 100%);
+  }
+  #flash { position: fixed; inset: 0; pointer-events: none; background: #cfe6ff; opacity: 0; transition: opacity 140ms ease-out; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  }
+
+  #mission { position: absolute; top: 18px; left: 18px; width: 316px; padding: 12px 14px 13px; }
+  #mission .eyebrow { font-size: 10px; letter-spacing: 0.24em; color: var(--dim); text-transform: uppercase; display: flex; gap: 8px; align-items: center; }
+  #mission .eyebrow b { color: var(--amber); font-weight: 700; }
+  #objective { font-size: 16px; line-height: 1.28; margin: 7px 0 9px; font-weight: 700; text-shadow: 0 1px 0 rgba(0,0,0,0.4); }
+  #pips { display: flex; gap: 7px; }
+  .pip { width: 30px; height: 6px; border-radius: 4px; background: rgba(255,255,255,0.14); }
+  .pip.on-ember { background: var(--amber); box-shadow: 0 0 12px rgba(255,176,84,0.6); }
+  .pip.on-tide { background: var(--tide); box-shadow: 0 0 12px rgba(102,217,242,0.6); }
+  .pip.on-dusk { background: var(--dusk); box-shadow: 0 0 12px rgba(180,123,255,0.6); }
+  #count { margin-left: auto; font-size: 11px; letter-spacing: 0.12em; color: var(--dim); }
+  #count b { color: var(--ink); font-size: 13px; }
+
+  #compass { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: 340px; padding: 9px 14px 10px; }
+  #compass-labels { display: flex; justify-content: space-between; align-items: baseline; font-size: 9px; letter-spacing: 0.14em; color: var(--dim); margin-bottom: 5px; text-transform: uppercase; }
+  #compass-labels b { color: var(--ink); font-size: 11px; letter-spacing: 0.08em; }
+  #compass-track { position: relative; height: 26px; overflow: hidden; border-radius: 6px; background: rgba(255,255,255,0.05); }
+  #compass-ticks { position: absolute; inset: 0; background-image: repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 1px, transparent 1px 24px); }
+  #compass-mark {
+    position: absolute; top: 2px; left: 50%; width: 0; height: 0; transform: translateX(-50%);
+    border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 13px solid var(--amber);
+    filter: drop-shadow(0 0 6px rgba(255,176,84,0.8));
+  }
+  #compass-needle { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,0.75); transform: translateX(-50%); }
+  #compass-dist { font-size: 10px; color: var(--dim); letter-spacing: 0.08em; }
+
+  #clockbox { position: absolute; top: 18px; right: 18px; padding: 10px 13px; text-align: right; min-width: 118px; }
+  #clockbox .time { font-size: 19px; font-weight: 700; letter-spacing: 0.05em; font-variant-numeric: tabular-nums; }
+  #clockbox .dayname { font-size: 10px; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; margin-top: 2px; }
+
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); opacity: 0.9; }
+  #crosshair div { position: absolute; background: rgba(255,255,255,0.82); box-shadow: 0 0 3px rgba(0,0,0,0.7); }
+  #crosshair .dot { left: 10px; top: 10px; width: 2px; height: 2px; border-radius: 1px; }
+  #crosshair .t { left: 10px; top: 1px; width: 2px; height: 5px; }
+  #crosshair .b { left: 10px; bottom: 1px; width: 2px; height: 5px; }
+  #crosshair .l { left: 1px; top: 10px; width: 5px; height: 2px; }
+  #crosshair .r { right: 1px; top: 10px; width: 5px; height: 2px; }
+  #crosshair.target div { background: var(--amber); }
+
+  #hotbar { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; }
+  .slot { width: 54px; height: 54px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.05); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .slot.sel { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 0 16px rgba(255,176,84,0.35); background: rgba(255,176,84,0.13); }
+  .slot .swatch { width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(0,0,0,0.35); box-shadow: inset 0 2px 0 rgba(255,255,255,0.25); }
+  .slot .key { position: absolute; left: 5px; top: 3px; font-size: 9px; color: var(--dim); }
+  .slot .label { font-size: 8px; letter-spacing: 0.06em; color: var(--dim); margin-top: 3px; text-transform: uppercase; }
+
+  #controls { position: absolute; left: 18px; bottom: 18px; padding: 9px 12px; font-size: 11px; color: var(--dim); line-height: 1.6; max-width: 250px; transition: opacity 600ms ease; }
+  #controls b { color: var(--ink); }
+  kbd { font-family: inherit; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.16); border-radius: 4px; padding: 0 4px; font-size: 10px; color: var(--ink); }
+
+  #flipbtn {
+    position: absolute; right: 18px; bottom: 18px; pointer-events: auto; cursor: pointer;
+    padding: 12px 20px; border-radius: 12px; border: 1px solid rgba(255,176,84,0.6);
+    background: linear-gradient(160deg, rgba(255,176,84,0.22), rgba(255,176,84,0.06));
+    color: var(--amber); font-weight: 700; letter-spacing: 0.16em; font-size: 12px; text-transform: uppercase;
+  }
+  #flipbtn span { display: block; font-size: 9px; letter-spacing: 0.1em; color: var(--dim); font-weight: 400; margin-top: 2px; }
+  #flipbtn:active { transform: translateY(1px); }
+
+  #toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); padding: 9px 16px; font-size: 13px; letter-spacing: 0.02em; opacity: 0; transition: opacity 220ms ease, transform 220ms ease; white-space: nowrap; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+  #banner { position: absolute; top: 27%; left: 50%; transform: translateX(-50%); text-align: center; transition: opacity 900ms ease; }
+  #banner h1 { margin: 0; font-size: 58px; letter-spacing: 0.16em; font-weight: 700; text-shadow: 0 6px 30px rgba(0,0,0,0.55), 0 0 60px rgba(255,176,84,0.18); }
+  #banner p { margin: 8px 0 0; font-size: 12px; letter-spacing: 0.34em; text-transform: uppercase; color: var(--dim); }
+
+  #hint { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 13px; padding: 8px 15px; opacity: 0; transition: opacity 320ms ease; }
+  #hint.show { opacity: 1; }
+  #hint b { color: var(--amber); }
+
+  .card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 420px; padding: 24px 26px; pointer-events: none; opacity: 0; transition: opacity 260ms ease; }
+  .card.show { opacity: 1; pointer-events: auto; }
+  .card h2 { margin: 0; font-size: 30px; letter-spacing: 0.1em; }
+  .card .kicker { font-size: 10px; letter-spacing: 0.3em; color: var(--amber); text-transform: uppercase; margin-bottom: 8px; }
+  .card .rows { margin: 16px 0 6px; display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; font-size: 13px; }
+  .card .rows span:nth-child(odd) { color: var(--dim); }
+  .card .rows .big { font-size: 17px; font-weight: 700; color: var(--ink); }
+  .card .foot { margin-top: 14px; font-size: 11px; color: var(--dim); letter-spacing: 0.06em; }
+  .card .rule { height: 1px; background: rgba(255,255,255,0.14); margin: 14px 0; }
+  .card .score { font-size: 40px; font-weight: 700; letter-spacing: 0.04em; }
+  .card .score small { font-size: 12px; letter-spacing: 0.2em; color: var(--dim); margin-left: 8px; }
+  .card ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--dim); line-height: 1.7; }
+  .card kbd { font-size: 11px; }
+
+  #touch { display: none; position: absolute; inset: 0; pointer-events: none; }
+  body.touch #touch { display: block; }
+  #touch .pad { position: absolute; left: 20px; bottom: 96px; pointer-events: none; }
+  #touch .btn {
+    pointer-events: auto; width: 66px; height: 66px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+    background: rgba(20,24,36,0.6); border: 1px solid var(--edge); color: var(--ink); font-size: 12px; letter-spacing: 0.08em;
+  }
+  #touch .btn.on { background: rgba(255,176,84,0.24); border-color: var(--amber); }
+  #touch .row { display: flex; gap: 8px; margin-top: 8px; }
+  #touch .actions { position: absolute; right: 20px; bottom: 104px; display: grid; grid-template-columns: repeat(2, 66px); gap: 8px; }
+  #touch .rightpad { position: absolute; right: 20px; bottom: 250px; width: 100px; height: 100px; border-radius: 50%; border: 1px dashed rgba(255,255,255,0.18); }
+
+  @media (max-width: 880px) {
+    #mission { width: 250px; }
+    #objective { font-size: 14px; }
+    #compass { width: 260px; }
+    #banner h1 { font-size: 40px; }
+    #controls { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Flipfall Isles: a first-person voxel island you can turn upside down"></canvas>
+<div id="vignette"></div>
+<div id="flash"></div>
+
+<div id="hud">
+  <div id="mission" class="panel">
+    <div class="eyebrow"><b>SORTIE 01</b><span>Flipfall Isles</span><span id="count"><b id="count-n">0</b>/3</span></div>
+    <div id="objective">Find the Ember Crystal in the low isle shrine</div>
+    <div id="pips">
+      <div class="pip" id="pip-ember"></div>
+      <div class="pip" id="pip-tide"></div>
+      <div class="pip" id="pip-dusk"></div>
+    </div>
+  </div>
+
+  <div id="compass" class="panel">
+    <div id="compass-labels"><span><b id="compass-name">Ember</b> crystal</span><span id="compass-dist">—</span></div>
+    <div id="compass-track">
+      <div id="compass-ticks"></div>
+      <div id="compass-mark"></div>
+      <div id="compass-needle"></div>
+    </div>
+  </div>
+
+  <div id="clockbox" class="panel">
+    <div class="time" id="clock-time">0:00</div>
+    <div class="dayname" id="clock-day">Day</div>
+  </div>
+
+  <div id="crosshair"><div class="dot"></div><div class="t"></div><div class="b"></div><div class="l"></div><div class="r"></div></div>
+
+  <div id="hotbar" class="panel">
+    <div class="slot sel" data-slot="0"><span class="key">1</span><span class="swatch" data-block="1"></span><span class="label">Turf</span></div>
+    <div class="slot" data-slot="1"><span class="key">2</span><span class="swatch" data-block="2"></span><span class="label">Loam</span></div>
+    <div class="slot" data-slot="2"><span class="key">3</span><span class="swatch" data-block="3"></span><span class="label">Basalt</span></div>
+    <div class="slot" data-slot="3"><span class="key">4</span><span class="swatch" data-block="4"></span><span class="label">Timber</span></div>
+    <div class="slot" data-slot="4"><span class="key">5</span><span class="swatch" data-block="5"></span><span class="label">Chalk</span></div>
+  </div>
+
+  <div id="controls" class="panel">
+    <b>WASD</b> walk · <b>Shift</b> sprint · <b>Space</b> jump<br>
+    <b>F</b> flip gravity · <b>LMB</b> mine · <b>RMB</b> place<br>
+    <b>1–5</b> blocks · <b>Esc</b> pause · <b>R</b> safe respawn
+  </div>
+
+  <div id="flipbtn">Flip gravity<span>F · fall up</span></div>
+
+  <div id="toast" class="panel"></div>
+  <div id="hint" class="panel"></div>
+
+  <div id="banner"><h1>FLIPFALL ISLES</h1><p>Three crystals · two skies · one way home</p></div>
+
+  <div id="card-complete" class="card panel">
+    <div class="kicker">Sortie complete</div>
+    <h2>The gate sings.</h2>
+    <div class="score" id="score-total">0<small>POINTS</small></div>
+    <div class="rule"></div>
+    <div class="rows" id="score-rows"></div>
+    <div class="foot">Press <kbd>R</kbd> to fly the isles again.</div>
+  </div>
+
+  <div id="card-pause" class="card panel">
+    <div class="kicker">Paused</div>
+    <h2>Hold your breath.</h2>
+    <ul>
+      <li><b>WASD</b> walk, <b>Space</b> jump, <b>Shift</b> sprint</li>
+      <li><b>F</b> turns gravity over — walk on the sky isle</li>
+      <li><b>Left click</b> mines, <b>right click</b> places the held block</li>
+      <li>Collect Ember, Tide and Dusk, then take the gate</li>
+      <li>Off the edge? A sky current brings you back</li>
+    </ul>
+    <div class="foot">Press <kbd>Esc</kbd> or <kbd>P</kbd> to resume.</div>
+  </div>
+
+  <div id="touch">
+    <div class="pad">
+      <div class="btn" data-touch="fwd">▲</div>
+      <div class="row">
+        <div class="btn" data-touch="left">◀</div>
+        <div class="btn" data-touch="back">▼</div>
+        <div class="btn" data-touch="right">▶</div>
+      </div>
+    </div>
+    <div class="rightpad"></div>
+    <div class="actions">
+      <div class="btn" data-touch="mine">Mine</div>
+      <div class="btn" data-touch="place">Place</div>
+      <div class="btn" data-touch="jump">Jump</div>
+      <div class="btn" data-touch="flip">Flip</div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
